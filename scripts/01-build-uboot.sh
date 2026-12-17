@@ -25,9 +25,8 @@ fi
 
 echo "==> [3/3] Building U-Boot for Radxa E20C (radxa-e20c-rk3528_defconfig)..."
 cd "${BUILD_DIR}/u-boot"
-make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- radxa-e20c-rk3528_defconfig
+make CROSS_COMPILE=aarch64-linux-gnu- radxa-e20c-rk3528_defconfig
 make -j"$(nproc)" \
-    ARCH=arm64 \
     CROSS_COMPILE=aarch64-linux-gnu- \
     ROCKCHIP_TPL="${ROCKCHIP_TPL}" \
     BL31="${BL31}"
