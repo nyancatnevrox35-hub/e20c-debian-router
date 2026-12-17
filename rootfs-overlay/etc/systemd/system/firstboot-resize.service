@@ -1,7 +1,7 @@
 [Unit]
 Description=Expand root partition to fill entire SD card on first boot
 DefaultDependencies=no
-After=local-fs.target
+After=local-fs.target systemd-udev-settle.service
 ConditionPathExists=!/etc/firstboot-resized
 
 [Service]

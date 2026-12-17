@@ -2,8 +2,11 @@
 set -euo pipefail
 
 ROOT_DEV="$(findmnt -n -o SOURCE /)"
-if [[ ! "${ROOT_DEV}" =~ ^/dev/ ]]; then
-    echo "Unsupported root device: ${ROOT_DEV}" >&2
+if [[ "${ROOT_DEV}" == "/dev/root" || ! -b "${ROOT_DEV}" ]]; then
+    ROOT_DEV="$(blkid -t PARTUUID=5452574f-02 -o device | head -n1)"
+fi
+if [[ ! -b "${ROOT_DEV}" ]]; then
+    echo "Could not resolve block device for root filesystem: ${ROOT_DEV}" >&2
     exit 1
 fi
 

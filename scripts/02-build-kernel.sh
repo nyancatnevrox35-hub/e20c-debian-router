@@ -28,6 +28,44 @@ ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
     ./scripts/kconfig/merge_config.sh -m .config "${ROOT_DIR}/config/kernel-router.fragment"
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
 
+echo "==> Verifying mandatory router & hardware Kconfig options..."
+REQUIRED_KCONFIGS=(
+    "CONFIG_ARCH_ROCKCHIP=y"
+    "CONFIG_DWMAC_ROCKCHIP=y"
+    "CONFIG_R8169=y"
+    "CONFIG_NETFILTER_INGRESS=y"
+    "CONFIG_NF_TABLES=y"
+    "CONFIG_NF_TABLES_INET=y"
+    "CONFIG_NF_FLOW_TABLE=y"
+    "CONFIG_NF_FLOW_TABLE_INET=y"
+    "CONFIG_NFT_FLOW_OFFLOAD=y"
+    "CONFIG_NFT_MASQ=y"
+    "CONFIG_NFT_NAT=y"
+    "CONFIG_NFT_CT=y"
+    "CONFIG_NFT_TPROXY=y"
+    "CONFIG_NF_CONNTRACK_MARK=y"
+    "CONFIG_TCP_CONG_BBR=y"
+    "CONFIG_DEFAULT_BBR=y"
+    "CONFIG_IP_MULTIPLE_TABLES=y"
+    "CONFIG_IPV6_MULTIPLE_TABLES=y"
+    "CONFIG_WIREGUARD=m"
+    "CONFIG_PPPOE=m"
+    "CONFIG_TUN=y"
+    "CONFIG_ZRAM=y"
+)
+MISSING_COUNT=0
+for opt in "${REQUIRED_KCONFIGS[@]}"; do
+    if ! grep -qxF "${opt}" .config; then
+        echo "ERROR: Required kernel config missing after olddefconfig: ${opt}" >&2
+        MISSING_COUNT=$((MISSING_COUNT + 1))
+    fi
+done
+if (( MISSING_COUNT > 0 )); then
+    echo "Aborting kernel build due to ${MISSING_COUNT} missing Kconfig option(s)." >&2
+    exit 1
+fi
+echo "    All ${#REQUIRED_KCONFIGS[@]} required Kconfig options verified."
+
 KERNEL_RELEASE="$(make -s ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- kernelrelease)"
 echo "    Kernel release: ${KERNEL_RELEASE}"
 echo "${KERNEL_RELEASE}" > "${ARTIFACTS_DIR}/kernel.release"

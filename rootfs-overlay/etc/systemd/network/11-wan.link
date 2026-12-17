@@ -1,5 +1,5 @@
 [Match]
-Path=pci-0000:01:00.0 platform-*-pci-0000:01:00.0
+Type=ether
 Driver=r8169
 
 [Link]

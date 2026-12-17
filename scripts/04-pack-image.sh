@@ -77,13 +77,49 @@ EOF
 
 # Populate /
 sudo cp -a "${ROOTFS_DIR}/." "${ROOT_MNT}/"
+
+echo "==> Running in-image static self-verification..."
+for f in \
+    "${BOOT_MNT}/Image" \
+    "${BOOT_MNT}/dtbs/rockchip/rk3528-radxa-e20c.dtb" \
+    "${BOOT_MNT}/extlinux/extlinux.conf" \
+    "${BOOT_MNT}/config-${KERNEL_RELEASE}" \
+    "${ROOT_MNT}/etc/nftables.conf" \
+    "${ROOT_MNT}/etc/systemd/system/nftables.service" \
+    "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/nftables.service" \
+    "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/zram-swap.service" \
+    "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/firstboot-resize.service" \
+    "${ROOT_MNT}/usr/local/sbin/wait-router-nics.sh" \
+    "${ROOT_MNT}/usr/local/sbin/setup-pppoe" \
+    "${ROOT_MNT}/usr/local/sbin/firstboot-resize.sh"; do
+    if [[ ! -e "${f}" ]]; then
+        echo "ERROR: Missing expected file in image: ${f}" >&2
+        exit 1
+    fi
+done
+if [[ -e "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" ]]; then
+    echo "ERROR: Stale sysinit.target.wants/nftables.service symlink still present!" >&2
+    exit 1
+fi
+grep -qxF "CONFIG_NF_FLOW_TABLE=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
+grep -qxF "CONFIG_NFT_FLOW_OFFLOAD=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 sync
 
 cleanup
 trap - EXIT
 
+# Verify Rockchip U-Boot headers on raw image
+RK_MAGIC="$(dd if="${IMG_PATH}" bs=512 skip=64 count=1 status=none | head -c 4)"
+FDT_MAGIC="$(dd if="${IMG_PATH}" bs=512 skip=16384 count=1 status=none | head -c 4 | od -An -tx1 | tr -d ' \n')"
+if [[ "${RK_MAGIC}" != "RKNS" || "${FDT_MAGIC}" != "d00dfeed" ]]; then
+    echo "ERROR: Invalid U-Boot header (RK_MAGIC=${RK_MAGIC}, FDT_MAGIC=${FDT_MAGIC})" >&2
+    exit 1
+fi
+echo "    U-Boot & partition static verification passed."
+
 echo "==> [5/5] Compressing image (.img.xz) and generating SHA256..."
 xz -T0 -6 -v "${IMG_PATH}"
+xz -t "${IMG_PATH}.xz"
 (
     cd "${OUT_DIR}"
     sha256sum "${IMG_NAME}.xz" > "${IMG_NAME}.xz.sha256"
