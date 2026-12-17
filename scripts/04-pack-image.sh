@@ -92,12 +92,12 @@ for f in \
     "${ROOT_MNT}/usr/local/sbin/wait-router-nics.sh" \
     "${ROOT_MNT}/usr/local/sbin/setup-pppoe" \
     "${ROOT_MNT}/usr/local/sbin/firstboot-resize.sh"; do
-    if [[ ! -e "${f}" ]]; then
+    if [[ ! -e "${f}" && ! -L "${f}" ]]; then
         echo "ERROR: Missing expected file in image: ${f}" >&2
         exit 1
     fi
 done
-if [[ -e "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" ]]; then
+if [[ -e "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" || -L "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" ]]; then
     echo "ERROR: Stale sysinit.target.wants/nftables.service symlink still present!" >&2
     exit 1
 fi
@@ -108,9 +108,9 @@ sync
 cleanup
 trap - EXIT
 
-# Verify Rockchip U-Boot headers on raw image
-RK_MAGIC="$(dd if="${IMG_PATH}" bs=512 skip=64 count=1 status=none | head -c 4)"
-FDT_MAGIC="$(dd if="${IMG_PATH}" bs=512 skip=16384 count=1 status=none | head -c 4 | od -An -tx1 | tr -d ' \n')"
+# Verify Rockchip U-Boot headers on raw image (avoid SIGPIPE under pipefail)
+RK_MAGIC="$(dd if="${IMG_PATH}" bs=1 skip=$((64 * 512)) count=4 status=none)"
+FDT_MAGIC="$(dd if="${IMG_PATH}" bs=1 skip=$((16384 * 512)) count=4 status=none | od -An -tx1 | tr -d ' \n')"
 if [[ "${RK_MAGIC}" != "RKNS" || "${FDT_MAGIC}" != "d00dfeed" ]]; then
     echo "ERROR: Invalid U-Boot header (RK_MAGIC=${RK_MAGIC}, FDT_MAGIC=${FDT_MAGIC})" >&2
     exit 1
