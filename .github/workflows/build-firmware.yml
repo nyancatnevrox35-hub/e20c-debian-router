@@ -1,0 +1,129 @@
+name: Build Radxa E20C Debian ARM64 Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      debian_release:
+        description: "Official Debian ARM64 release (trixie / bookworm / testing)"
+        required: true
+        default: "trixie"
+        type: choice
+        options:
+          - trixie
+          - bookworm
+          - testing
+      kernel_branch:
+        description: "Mainline Linux stable branch"
+        required: true
+        default: "linux-6.18.y"
+        type: string
+      uboot_version:
+        description: "Mainline U-Boot tag"
+        required: true
+        default: "v2025.10"
+        type: string
+      root_password:
+        description: "Initial root SSH password (change after first login!)"
+        required: true
+        default: "root"
+        type: string
+      publish_release:
+        description: "Also publish as a GitHub Release"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Debian ARM64 Image for Radxa E20C
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    env:
+      DEBIAN_RELEASE: ${{ inputs.debian_release || 'trixie' }}
+      KERNEL_BRANCH: ${{ inputs.kernel_branch || 'linux-6.18.y' }}
+      UBOOT_VERSION: ${{ inputs.uboot_version || 'v2025.10' }}
+      ROOT_PASSWORD: ${{ inputs.root_password || 'root' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install cross-compilation and image build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            gcc-aarch64-linux-gnu \
+            git \
+            bc \
+            bison \
+            flex \
+            libssl-dev \
+            libelf-dev \
+            libgnutls28-dev \
+            uuid-dev \
+            dwarves \
+            kmod \
+            swig \
+            device-tree-compiler \
+            python3-dev \
+            python3-setuptools \
+            python3-pyelftools \
+            mmdebstrap \
+            debian-archive-keyring \
+            qemu-user-static \
+            binfmt-support \
+            e2fsprogs \
+            fdisk \
+            util-linux \
+            xz-utils \
+            zstd \
+            ca-certificates
+          sudo update-binfmts --enable qemu-aarch64 || true
+
+      - name: Ensure scripts are executable
+        run: chmod +x scripts/*.sh
+
+      - name: Build Mainline U-Boot (RK3528 / Radxa E20C)
+        run: ./scripts/01-build-uboot.sh
+
+      - name: Cross-compile Mainline Linux Kernel & DTB
+        run: ./scripts/02-build-kernel.sh
+
+      - name: Bootstrap Official Debian ARM64 RootFS
+        run: ./scripts/03-build-rootfs.sh
+
+      - name: Assemble and Compress Bootable SD Image
+        run: ./scripts/04-pack-image.sh
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: radxa-e20c-debian-${{ env.DEBIAN_RELEASE }}-firmware
+          path: |
+            out/*.img.xz
+            out/*.img.xz.sha256
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release == true || startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: "Radxa E20C Debian ${{ env.DEBIAN_RELEASE }} (${{ env.KERNEL_BRANCH }})"
+          generate_release_notes: true
+          files: |
+            out/*.img.xz
+            out/*.img.xz.sha256

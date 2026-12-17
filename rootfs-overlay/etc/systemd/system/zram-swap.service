@@ -1,0 +1,12 @@
+[Unit]
+Description=Configure 512MiB LZ4 ZRAM swap
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'modprobe zram || true; echo lz4 > /sys/block/zram0/comp_algorithm; echo 536870912 > /sys/block/zram0/disksize; mkswap /dev/zram0 && swapon -p 100 /dev/zram0'
+ExecStop=/bin/sh -c 'swapoff /dev/zram0 || true; echo 1 > /sys/block/zram0/reset || true'
+
+[Install]
+WantedBy=multi-user.target

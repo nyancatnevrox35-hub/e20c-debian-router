@@ -1,0 +1,2 @@
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="ffbe0000.ethernet", NAME="lan0"
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:01:00.0", DRIVERS=="r8169", NAME="wan0"

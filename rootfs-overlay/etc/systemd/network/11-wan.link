@@ -1,0 +1,6 @@
+[Match]
+Path=pci-0000:01:00.0 platform-*-pci-0000:01:00.0
+Driver=r8169
+
+[Link]
+Name=wan0

@@ -1,0 +1,6 @@
+[Match]
+OriginalName=eth*
+Driver=rk_gmac-dwmac st_gmac stmmaceth dwmac-rk
+
+[Link]
+Name=lan0
