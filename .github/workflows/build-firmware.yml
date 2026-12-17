@@ -82,6 +82,7 @@ jobs:
             python3-setuptools \
             python3-pyelftools \
             mmdebstrap \
+            arch-test \
             debian-archive-keyring \
             qemu-user-static \
             binfmt-support \
@@ -92,6 +93,12 @@ jobs:
             zstd \
             ca-certificates
           sudo update-binfmts --enable qemu-aarch64 || true
+
+      - name: Cache compiled U-Boot and Linux kernel artifacts
+        uses: actions/cache@v4
+        with:
+          path: build/artifacts
+          key: e20c-bsp-${{ env.UBOOT_VERSION }}-${{ env.KERNEL_BRANCH }}-${{ hashFiles('config/**', 'scripts/01-build-uboot.sh', 'scripts/02-build-kernel.sh') }}
 
       - name: Ensure scripts are executable
         run: chmod +x scripts/*.sh

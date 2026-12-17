@@ -26,7 +26,7 @@ PACKAGES=(
     htop
     iproute2
     iputils-ping
-    dnsutils
+    bind9-dnsutils
     ethtool
     tcpdump
     mtr-tiny

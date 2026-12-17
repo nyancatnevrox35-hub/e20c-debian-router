@@ -8,6 +8,11 @@ KERNEL_BRANCH="${KERNEL_BRANCH:-linux-6.18.y}"
 
 mkdir -p "${BUILD_DIR}" "${ARTIFACTS_DIR}"
 
+if [[ -f "${ARTIFACTS_DIR}/Image" && -f "${ARTIFACTS_DIR}/rk3528-radxa-e20c.dtb" && -f "${ARTIFACTS_DIR}/kernel.release" && -d "${ARTIFACTS_DIR}/modules/lib/modules" ]]; then
+    echo "==> Using cached Linux kernel artifacts ($(cat "${ARTIFACTS_DIR}/kernel.release"))"
+    exit 0
+fi
+
 echo "==> [1/4] Fetching mainline Linux kernel (${KERNEL_BRANCH})..."
 if [[ ! -d "${BUILD_DIR}/linux" ]]; then
     git clone --depth=1 --branch "${KERNEL_BRANCH}" \

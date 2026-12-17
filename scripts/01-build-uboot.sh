@@ -8,6 +8,11 @@ UBOOT_VERSION="${UBOOT_VERSION:-v2025.10}"
 
 mkdir -p "${BUILD_DIR}" "${ARTIFACTS_DIR}"
 
+if [[ -f "${ARTIFACTS_DIR}/u-boot-rockchip.bin" ]]; then
+    echo "==> Using cached U-Boot artifact: ${ARTIFACTS_DIR}/u-boot-rockchip.bin"
+    exit 0
+fi
+
 echo "==> [1/3] Fetching Rockchip rkbin (RK3528 TPL + BL31)..."
 if [[ ! -d "${BUILD_DIR}/rkbin" ]]; then
     git clone --depth=1 https://github.com/rockchip-linux/rkbin.git "${BUILD_DIR}/rkbin"
