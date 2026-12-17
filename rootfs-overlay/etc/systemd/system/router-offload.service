@@ -7,8 +7,12 @@ After=nftables.service systemd-networkd.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStartPre=/usr/local/sbin/wait-router-nics.sh
+# Retry independently of the base firewall if a NIC is registered late.
+ExecStartPre=/usr/bin/test -d /sys/class/net/lan0
+ExecStartPre=/usr/bin/test -d /sys/class/net/wan0
 ExecStart=/usr/sbin/nft -f /etc/nftables-offload.conf
+Restart=on-failure
+RestartSec=10s
 
 [Install]
 WantedBy=multi-user.target

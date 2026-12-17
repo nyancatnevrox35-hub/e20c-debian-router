@@ -12,6 +12,7 @@
   - **PPPoE** 宽带拨号支持
   - **WireGuard + TUN/TAP** 内核模块与工具
   - **ZRAM (512 MiB LZ4)** 内存压缩交换
+  - FAT32 默认码页 CP437、ISO-8859-1 和 UTF-8 支持
 - **用户态系统**：直接通过 `mmdebstrap` 从 Debian 官方源拉取纯净 **Debian 13 (Trixie) ARM64**（可在 Actions 触发时切换为 `bookworm` / `testing`）
 - **网卡与时钟** 安装 `firmware-realtek`，检查 RTL8111H 所需的 `rtl8168h-2.fw`，并启用 `systemd-timesyncd` 联网校时。
 - **登录** 仅允许 root 通过 SSH 公钥登录。保留必要的系统服务账户，无普通登录用户。root 密码已锁定，TTL 串口可查看启动日志，无法用密码登录。
@@ -51,6 +52,7 @@ git push -u origin main
    df -h /
    nft list ruleset
    systemctl status nftables router-offload
+   nft list flowtable inet router ft
    ethtool -i wan0
    timedatectl timesync-status
    ss -ti
@@ -60,12 +62,21 @@ git push -u origin main
    ```
 
 ### 4. 配置 PPPoE 宽带拨号（如光猫已改桥接）
-默认 `wan0` 使用 DHCP 自动获取 IP。如果需要 PPPoE 拨号，登录设备后直接运行内置脚本（纯 `systemd` + `pppd`，无 `ifupdown` 冲突）：
+默认 `wan0` 使用 DHCP。需要拨号时，把下面的示例账号换成自己的账号，按提示输入密码。输入时不回显。再次运行会更新账号并重启拨号，不重启 LAN。
 ```bash
-setup-pppoe <宽带账号> <宽带密码>
+setup-pppoe 'account@example.com'
+systemctl status pppoe-wan
 ```
+账号和密码存放在 `/etc/ppp/peers/wan-pppoe`（root，0600）。为兼容旧脚本仍接受第二个密码参数，但可能在命令历史和进程参数中留下密码，建议用提示输入。
+
 如需切回 WAN 口 DHCP：
 ```bash
 setup-pppoe --disable
 ```
-（防火墙与 NAT 规则已预先放行 `ppp0`、DHCPv6 并开启 TCP MSS 钳制与 Flow Offload。）
+切回 DHCP 时会删除本脚本保存的拨号凭据和 WAN 覆盖配置，原有 `21-wan.network` 保持不变。
+
+### 5. 网络启动与 IPv6
+
+- 启动时只等 `lan0` 的 IPv4 地址，等待上限 10 秒。WAN 断线时电脑也能从 LAN 获取地址。如果上游同样使用 `192.168.1.0/24`，应先区分两个网段，并同步修改 LAN 地址、dnsmasq 地址池和防火墙中的 IPv4 源网段。
+- `wan0` 或 `ppp0` 向上游申请 DHCPv6-PD。上游提供可用前缀和 IPv6 路由时，`lan0` 广播一个 /64，客户端可通过 SLAAC 获取地址。仅对 LAN 的 IPv4 流量执行地址转换，不启用 NAT66。DNS 由 dnsmasq 提供，转发服务器见 `/etc/dnsmasq.d/lan.conf`。
+- 基础防火墙先启动。双网口尚未出现或加速规则加载失败时，`router-offload.service` 每 10 秒重试，不阻塞基础防火墙。可用 `journalctl -u router-offload -b` 查看原因。

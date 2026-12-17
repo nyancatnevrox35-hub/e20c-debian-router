@@ -1,54 +1,81 @@
 #!/bin/bash
 set -euo pipefail
+umask 077
 
-WAN_NET="/etc/systemd/network/21-wan.network"
-PEER_FILE="/etc/ppp/peers/wan-pppoe"
+peer=/etc/ppp/peers/wan-pppoe
+dropin=/etc/systemd/network/21-wan.network.d/90-pppoe.conf
+unit=pppoe-wan.service
 
 usage() {
-    cat <<'EOF'
-Usage:
-  setup-pppoe <username> <password>   Enable PPPoE dial-up on wan0 (disables WAN DHCP)
-  setup-pppoe --disable               Disable PPPoE and restore DHCP on wan0
-EOF
-    exit 1
+    echo 'Usage: setup-pppoe <username> [password] | setup-pppoe --disable' >&2
+    exit 2
 }
 
-if [[ "${1:-}" == "--disable" ]]; then
-    systemctl disable --now pppoe-wan.service 2>/dev/null || true
-    cat <<'EOF' > "${WAN_NET}"
-[Match]
-Name=wan0
+# Serialize changes without holding the lock while waiting for a password.
+lock_setup() {
+    exec 9>/run/setup-pppoe.lock
+    flock -n 9 || { echo 'Another PPPoE setup is running.' >&2; exit 1; }
+}
 
-[Network]
-DHCP=yes
-IPv6AcceptRA=yes
-
-[DHCPv4]
-UseDNS=yes
-RouteMetric=100
-EOF
-    systemctl restart systemd-networkd.service
-    echo "PPPoE disabled. wan0 restored to DHCP + IPv6 RA."
+if [[ "${1:-}" == --disable ]]; then
+    [[ $# == 1 ]] || usage
+    lock_setup
+    systemctl disable --now "$unit"
+    rm -f -- "$dropin"
+    networkctl reload
+    networkctl reconfigure wan0
+    rm -f -- "$peer"
+    echo 'PPPoE disabled. Restored the original wan0 network configuration.'
     exit 0
 fi
 
-if [[ $# -ne 2 ]]; then
-    usage
+[[ $# == 1 || $# == 2 ]] || usage
+username=$1
+if [[ $# == 1 ]]; then
+    IFS= read -rs -p 'PPPoE password: ' password
+    printf '\n' >&2
+else
+    # Backwards compatibility. Prefer the prompt to avoid shell history and argv.
+    password=$2
 fi
 
-PPPOE_USER="$1"
-PPPOE_PASS="$2"
+# pppd uses 256-byte buffers and a quoted word parser, not shell quoting.
+export LC_ALL=C
+for value in "$username" "$password"; do
+    if [[ -z "$value" || ${#value} -gt 255 || "$value" == *[[:cntrl:]]* ]]; then
+        echo 'Username and password must each contain 1–255 bytes without control characters.' >&2
+        exit 2
+    fi
+done
+quote_ppp() {
+    local value=${1//\\/\\\\}
+    printf '"%s"' "${value//\"/\\\"}"
+}
 
+lock_setup
 mkdir -p /etc/ppp/peers
+install -d -m 0755 "${dropin%/*}"
+peer_tmp=
+net_tmp=
+cleanup() {
+    if [[ -n "$peer_tmp" ]]; then rm -f -- "$peer_tmp"; fi
+    if [[ -n "$net_tmp" ]]; then rm -f -- "$net_tmp"; fi
+}
+trap cleanup EXIT
 
-cat <<EOF > "${PEER_FILE}"
+# Keep both credentials in one root-only peer file, without changing shared
+# PAP/CHAP secrets. A leading @ is literal in the pppd password option.
+peer_tmp=$(mktemp "$peer.XXXXXX")
+cat > "$peer_tmp" <<EOF
 plugin rp-pppoe.so
 wan0
-user "${PPPOE_USER}"
+user $(quote_ppp "$username")
+password $(quote_ppp "$password")
 ifname ppp0
 noipdefault
 defaultroute
 replacedefaultroute
++ipv6
 hide-password
 lcp-echo-interval 20
 lcp-echo-failure 3
@@ -60,31 +87,24 @@ mtu 1492
 mru 1492
 EOF
 
-# Update CHAP & PAP secrets safely
-for secret_file in /etc/ppp/chap-secrets /etc/ppp/pap-secrets; do
-    touch "${secret_file}"
-    chmod 600 "${secret_file}"
-    grep -vF "\"${PPPOE_USER}\" * " "${secret_file}" > "${secret_file}.tmp" || true
-    printf '"%s" * "%s" *\n' "${PPPOE_USER}" "${PPPOE_PASS}" >> "${secret_file}.tmp"
-    mv "${secret_file}.tmp" "${secret_file}"
-    chmod 600 "${secret_file}"
-done
-
-# Keep wan0 carrier UP via systemd-networkd without DHCP conflicting with pppd
-cat <<'EOF' > "${WAN_NET}"
-[Match]
-Name=wan0
-
+# Preserve the base WAN configuration and never bounce the LAN interface.
+net_tmp=$(mktemp "$dropin.XXXXXX")
+cat > "$net_tmp" <<'EOF'
 [Network]
 DHCP=no
 IPv6AcceptRA=no
 LinkLocalAddressing=no
 ConfigureWithoutCarrier=yes
 EOF
-
-systemctl restart systemd-networkd.service
-systemctl enable --now pppoe-wan.service
-
-echo "PPPoE enabled on wan0 (interface ppp0). Check status with:"
-echo "  systemctl status pppoe-wan.service"
-echo "  ip -br addr show ppp0"
+chmod 0644 "$net_tmp"
+mv -f -- "$peer_tmp" "$peer"
+peer_tmp=
+if ! cmp -s "$net_tmp" "$dropin"; then
+    mv -f -- "$net_tmp" "$dropin"
+    net_tmp=
+    networkctl reload
+    networkctl reconfigure wan0
+fi
+systemctl enable "$unit"
+systemctl restart "$unit"
+echo 'PPPoE started. Check systemctl status pppoe-wan.service and ip -br addr show ppp0.'

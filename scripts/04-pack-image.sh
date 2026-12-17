@@ -94,7 +94,10 @@ for f in \
     "${ROOT_MNT}/etc/nftables-offload.conf" \
     "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/zram-swap.service" \
     "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/firstboot-resize.service" \
-    "${ROOT_MNT}/usr/local/sbin/wait-router-nics.sh" \
+    "${ROOT_MNT}/etc/systemd/system/systemd-networkd-wait-online.service.d/10-lan.conf" \
+    "${ROOT_MNT}/etc/systemd/network/20-lan.network" \
+    "${ROOT_MNT}/etc/systemd/network/21-wan.network" \
+    "${ROOT_MNT}/etc/systemd/network/22-pppoe.network" \
     "${ROOT_MNT}/usr/local/sbin/setup-pppoe" \
     "${ROOT_MNT}/usr/local/sbin/firstboot-resize.sh"; do
     if [[ ! -e "${f}" && ! -L "${f}" ]]; then
@@ -116,6 +119,7 @@ done
 bash "${ROOT_DIR}/scripts/root-public-key.sh" | sudo cmp - "${ROOT_MNT}/root/.ssh/authorized_keys"
 grep -qxF "CONFIG_NF_FLOW_TABLE=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 grep -qxF "CONFIG_NFT_FLOW_OFFLOAD=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
+grep -qxF "CONFIG_NLS_CODEPAGE_437=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 sync
 
 cleanup

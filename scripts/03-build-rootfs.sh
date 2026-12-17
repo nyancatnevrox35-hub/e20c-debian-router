@@ -68,7 +68,6 @@ sudo cp -a --no-preserve=ownership "${ARTIFACTS_DIR}/modules/lib/modules" "${ROO
 sudo cp -a --no-preserve=ownership "${ROOT_DIR}/rootfs-overlay/." "${ROOTFS_DIR}/"
 sudo chown 0:0 "${ROOTFS_DIR}"
 sudo install -m 0755 "${ROOT_DIR}/scripts/firstboot-resize.sh" "${ROOTFS_DIR}/usr/local/sbin/firstboot-resize.sh"
-sudo install -m 0755 "${ROOT_DIR}/scripts/wait-router-nics.sh" "${ROOTFS_DIR}/usr/local/sbin/wait-router-nics.sh"
 sudo install -m 0755 "${ROOT_DIR}/scripts/setup-pppoe.sh" "${ROOTFS_DIR}/usr/local/sbin/setup-pppoe"
 
 echo "==> [3/4] Configuring hostname, apt sources, SSH, fstab, and services..."

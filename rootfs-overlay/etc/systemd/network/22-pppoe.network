@@ -1,0 +1,18 @@
+[Match]
+Name=ppp0
+
+[Link]
+RequiredForOnline=no
+ActivationPolicy=manual
+
+[Network]
+# pppd owns the interface, IPv4 addresses and IPv6CP link-local address.
+KeepConfiguration=yes
+DHCP=ipv6
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
+
+[DHCPv6]
+WithoutRA=solicit
+UseDelegatedPrefix=yes
+UseDNS=no

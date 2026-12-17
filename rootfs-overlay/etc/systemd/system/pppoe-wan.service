@@ -1,7 +1,7 @@
 [Unit]
 Description=PPPoE WAN dial-up via pppd (wan-pppoe)
 After=systemd-networkd.service nftables.service
-Wants=systemd-networkd.service
+Requires=systemd-networkd.service nftables.service
 ConditionPathExists=/etc/ppp/peers/wan-pppoe
 
 [Service]

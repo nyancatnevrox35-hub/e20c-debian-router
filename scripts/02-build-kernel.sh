@@ -19,6 +19,8 @@ verify_dtb() {
 }
 
 if [[ -f "${ARTIFACTS_DIR}/Image" && -f "${ARTIFACTS_DIR}/kernel.config" && -f "${ARTIFACTS_DIR}/kernel.release" && -d "${ARTIFACTS_DIR}/modules/lib/modules" ]] &&
+    grep -qxF 'CONFIG_NLS_CODEPAGE_437=y' "${ARTIFACTS_DIR}/kernel.config" &&
+    grep -qxF 'CONFIG_NLS_UTF8=y' "${ARTIFACTS_DIR}/kernel.config" &&
     verify_dtb "${ARTIFACTS_DIR}/rk3528-radxa-e20c.dtb"; then
     echo "==> Using cached Linux kernel artifacts ($(cat "${ARTIFACTS_DIR}/kernel.release"))"
     exit 0
@@ -81,6 +83,11 @@ REQUIRED_KCONFIGS=(
     "CONFIG_PPPOE=m"
     "CONFIG_TUN=y"
     "CONFIG_ZRAM=y"
+    "CONFIG_VFAT_FS=y"
+    "CONFIG_FAT_DEFAULT_CODEPAGE=437"
+    "CONFIG_NLS_CODEPAGE_437=y"
+    "CONFIG_NLS_ISO8859_1=y"
+    "CONFIG_NLS_UTF8=y"
 )
 MISSING_COUNT=0
 if grep -qxF 'CONFIG_FW_LOADER_USER_HELPER_FALLBACK=y' .config; then
