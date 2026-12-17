@@ -6,13 +6,16 @@
 - **底层引导**：主线 U-Boot（`radxa-e20c-rk3528_defconfig`）+ Rockchip `rkbin`（RK3528 DDR TPL + BL31）
 - **定制内核**：主线 Linux LTS（默认 `linux-6.18.y`），基于实机提取的 [kernel-base.config](config/kernel-base.config) 叠加 [kernel-router.fragment](config/kernel-router.fragment)，开启：
   - 双千兆网口驱动（板载 `rk_gmac-dwmac` 固定为 `lan0`，PCIe `r8169` 固定为 `wan0`）
+  - 为缺少 PCIe 支持的 6.18 内核回移 [RK3528 控制器](https://github.com/torvalds/linux/commit/263fac6b09b42a1b077c21354370d38758237ab0)和 [E20C 板级配置](https://github.com/torvalds/linux/commit/047bac0be317e68b89d0deed4f659f8e080df6e8)，构建时检查 GMAC、PCIe 和 PHY 均已启用
   - `nftables` + NAT + **Software Flow Offload** + TCP MSS Clamping
   - **TCP BBR + FQ** 拥塞控制
   - **PPPoE** 宽带拨号支持
   - **WireGuard + TUN/TAP** 内核模块与工具
   - **ZRAM (512 MiB LZ4)** 内存压缩交换
 - **用户态系统**：直接通过 `mmdebstrap` 从 Debian 官方源拉取纯净 **Debian 13 (Trixie) ARM64**（可在 Actions 触发时切换为 `bookworm` / `testing`）
-- **整卡自动扩容**：打包后的 `.img.xz` 仅约 300–500 MB，首次开机由 `firstboot-resize.service` 自动将 `/` 根分区扩容至整张 64 GB SD 卡
+- **网卡与时钟** 安装 `firmware-realtek`，检查 RTL8111H 所需的 `rtl8168h-2.fw`，并启用 `systemd-timesyncd` 联网校时。
+- **登录** 仅允许 root 通过 SSH 公钥登录。保留必要的系统服务账户，无普通登录用户。root 密码已锁定，TTL 串口可查看启动日志，无法用密码登录。
+- **整卡自动扩容** 首次开机由 `firstboot-resize.service` 自动将 `/` 根分区扩容至可用空间
 - **SD 卡写寿命优化**：`systemd-journald` 日志仅存内存（`Storage=volatile`）、`/tmp` 挂载 `tmpfs`、`noatime,commit=60` 挂载参数
 
 ## 使用方法
@@ -30,8 +33,10 @@ git push -u origin main
 
 ### 2. 在 GitHub Actions 触发云端编译
 1. 打开你的 GitHub 仓库 → **Actions** → 选择 **Build Radxa E20C Debian ARM64 Firmware**
-2. 点击右侧 **Run workflow**，按需修改参数（默认 Debian `trixie` + `linux-6.18.y` + 初始 root 密码 `root`）
+2. 点击 **Run workflow**，在 `root_ssh_public_key` 中填入一整行 OpenSSH 公钥（如 `ssh-ed25519 AAAA…`）。也可以在仓库 **Settings → Secrets and variables → Actions → Variables** 设置 `ROOT_SSH_PUBLIC_KEY`，供手动构建和标签构建使用。手动输入优先。只提供 `.pub` 文件内容，保管好对应私钥。缺少有效公钥时构建会停止。
 3. 等待约 15–25 分钟编译完成，在任务底部的 **Artifacts** 中下载 `radxa-e20c-debian-trixie-firmware`（内含 `.img.xz` 与 `.sha256`）
+
+每份镜像只授权构建时指定的公钥。不要将个人镜像当作通用固件分发。推送 `v*` 标签会自动创建 Release。
 
 ### 3. 烧录与首次开机
 1. 使用 **BalenaEtcher**、**Raspberry Pi Imager** 或 **Rufus** 将 `.img.xz` 直接写入 64 GB TF 卡
@@ -40,11 +45,16 @@ git push -u origin main
    ```powershell
    ssh root@192.168.1.1
    ```
-   默认密码为你在 Actions 里设置的密码（默认 `root`），登录后请立刻执行 `passwd` 修改密码。
+   若 SSH 未自动选择正确的私钥，请用 `ssh -i <私钥路径> root@192.168.1.1`。重刷后主机密钥会重新生成，遇到指纹变化请先通过可信渠道核对。丢失登录私钥时，可离线替换 SD 卡根分区的 `/root/.ssh/authorized_keys`（属主 root，权限 0600）。
 4. 验证整卡自动扩容和路由状态：
    ```bash
    df -h /
    nft list ruleset
+   systemctl status nftables router-offload
+   ethtool -i wan0
+   timedatectl timesync-status
+   ss -ti
+   conntrack -S
    ip -br addr
    swapon --show
    ```

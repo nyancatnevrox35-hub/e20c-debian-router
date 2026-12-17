@@ -1,0 +1,14 @@
+[Unit]
+Description=Enable software flow offload once both Ethernet interfaces exist
+Requires=nftables.service
+PartOf=nftables.service
+After=nftables.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/local/sbin/wait-router-nics.sh
+ExecStart=/usr/sbin/nft -f /etc/nftables-offload.conf
+
+[Install]
+WantedBy=multi-user.target

@@ -22,10 +22,9 @@ on:
         required: true
         default: "v2025.10"
         type: string
-      root_password:
-        description: "Initial root SSH password (change after first login!)"
-        required: true
-        default: "root"
+      root_ssh_public_key:
+        description: "Root SSH public key (.pub only, defaults to repository variable ROOT_SSH_PUBLIC_KEY)"
+        required: false
         type: string
       publish_release:
         description: "Also publish as a GitHub Release"
@@ -49,11 +48,18 @@ jobs:
       DEBIAN_RELEASE: ${{ inputs.debian_release || 'trixie' }}
       KERNEL_BRANCH: ${{ inputs.kernel_branch || 'linux-6.18.y' }}
       UBOOT_VERSION: ${{ inputs.uboot_version || 'v2025.10' }}
-      ROOT_PASSWORD: ${{ inputs.root_password || 'root' }}
+      ROOT_SSH_PUBLIC_KEY: ${{ inputs.root_ssh_public_key || vars.ROOT_SSH_PUBLIC_KEY }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Validate root public key and resolve kernel revision
+        run: |
+          bash scripts/root-public-key.sh >/dev/null
+          rev="$(git ls-remote --exit-code https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "refs/heads/$KERNEL_BRANCH" | cut -f1)"
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+          echo "KERNEL_REV=$rev" >> "$GITHUB_ENV"
 
       - name: Free disk space on runner
         run: |
@@ -99,12 +105,12 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/artifacts
-          key: e20c-bsp-${{ env.UBOOT_VERSION }}-${{ env.KERNEL_BRANCH }}-${{ hashFiles('config/**', 'scripts/01-build-uboot.sh', 'scripts/02-build-kernel.sh') }}
+          key: e20c-bsp-${{ env.UBOOT_VERSION }}-${{ env.KERNEL_REV }}-${{ hashFiles('config/**', 'scripts/01-build-uboot.sh', 'scripts/02-build-kernel.sh') }}
 
       - name: Ensure scripts are executable and syntax-checked
         run: |
           chmod +x scripts/*.sh
-          bash -n scripts/*.sh
+          for script in scripts/*.sh; do bash -n "$script"; done
 
       - name: Build Mainline U-Boot (RK3528 / Radxa E20C)
         run: ./scripts/01-build-uboot.sh
@@ -117,7 +123,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/artifacts
-          key: e20c-bsp-${{ env.UBOOT_VERSION }}-${{ env.KERNEL_BRANCH }}-${{ hashFiles('config/**', 'scripts/01-build-uboot.sh', 'scripts/02-build-kernel.sh') }}
+          key: ${{ steps.bsp-cache.outputs.cache-primary-key }}
 
       - name: Bootstrap Official Debian ARM64 RootFS
         run: ./scripts/03-build-rootfs.sh

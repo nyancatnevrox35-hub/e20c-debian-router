@@ -10,4 +10,4 @@ for _ in $(seq 1 40); do
 done
 
 echo "Warning: timed out waiting for lan0/wan0; current interfaces: $(ls /sys/class/net | tr '\n' ' ')" >&2
-exit 0
+exit 1

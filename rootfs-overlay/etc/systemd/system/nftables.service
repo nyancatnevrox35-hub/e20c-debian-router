@@ -1,16 +1,17 @@
 [Unit]
-Description=nftables router firewall and NAT (waits for lan0 and wan0)
+Description=Router firewall and NAT before network configuration
 Documentation=man:nft(8)
-Wants=systemd-udev-settle.service
-After=systemd-udev-settle.service systemd-networkd.service
+DefaultDependencies=no
+Wants=network-pre.target
+After=local-fs.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStartPre=/usr/local/sbin/wait-router-nics.sh
 ExecStart=/usr/sbin/nft -f /etc/nftables.conf
-ExecReload=/usr/sbin/nft -f /etc/nftables.conf
-ExecStop=/usr/sbin/nft flush ruleset
+ExecReload=/bin/sh -c 'if test -d /sys/class/net/lan0 && test -d /sys/class/net/wan0; then exec /usr/sbin/nft -f /etc/nftables-offload.conf; else exec /usr/sbin/nft -f /etc/nftables.conf; fi'
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target

@@ -8,7 +8,18 @@ KERNEL_BRANCH="${KERNEL_BRANCH:-linux-6.18.y}"
 
 mkdir -p "${BUILD_DIR}" "${ARTIFACTS_DIR}"
 
-if [[ -f "${ARTIFACTS_DIR}/Image" && -f "${ARTIFACTS_DIR}/rk3528-radxa-e20c.dtb" && -f "${ARTIFACTS_DIR}/kernel.release" && -d "${ARTIFACTS_DIR}/modules/lib/modules" ]]; then
+verify_dtb() {
+    local node
+    for node in ethernet@ffbe0000 pcie@fe000000 phy@ffdc0000; do
+        if [[ "$(fdtget -t s "$1" "/soc/$node" status)" != okay ]]; then
+            echo "Missing or disabled E20C device: $node" >&2
+            return 1
+        fi
+    done
+}
+
+if [[ -f "${ARTIFACTS_DIR}/Image" && -f "${ARTIFACTS_DIR}/kernel.config" && -f "${ARTIFACTS_DIR}/kernel.release" && -d "${ARTIFACTS_DIR}/modules/lib/modules" ]] &&
+    verify_dtb "${ARTIFACTS_DIR}/rk3528-radxa-e20c.dtb"; then
     echo "==> Using cached Linux kernel artifacts ($(cat "${ARTIFACTS_DIR}/kernel.release"))"
     exit 0
 fi
@@ -21,6 +32,19 @@ if [[ ! -d "${BUILD_DIR}/linux" ]]; then
 fi
 
 cd "${BUILD_DIR}/linux"
+if [[ -n "${KERNEL_REV:-}" && "$(git rev-parse HEAD)" != "$KERNEL_REV" ]]; then
+    echo "Kernel checkout differs from the resolved cache revision. Retry with a clean build." >&2
+    exit 1
+fi
+
+# Backport the SoC controller first, then enable PCIe and its PHY on E20C.
+dts=arch/arm64/boot/dts/rockchip
+if ! grep -q 'pcie@fe000000' "$dts/rk3528.dtsi"; then
+    git apply "${ROOT_DIR}/config/kernel-patches/263fac6b09b4.patch"
+fi
+if ! grep -q '^&pcie {' "$dts/rk3528-radxa-e20c.dts"; then
+    git apply "${ROOT_DIR}/config/kernel-patches/047bac0be317.patch"
+fi
 
 echo "==> [2/4] Preparing kernel config (E20C reference + router fragment)..."
 cp "${ROOT_DIR}/config/kernel-base.config" .config
@@ -33,6 +57,9 @@ REQUIRED_KCONFIGS=(
     "CONFIG_ARCH_ROCKCHIP=y"
     "CONFIG_DWMAC_ROCKCHIP=y"
     "CONFIG_R8169=y"
+    "CONFIG_FW_LOADER=y"
+    "CONFIG_PCIE_ROCKCHIP_DW_HOST=y"
+    "CONFIG_PHY_ROCKCHIP_NANENG_COMBO_PHY=y"
     "CONFIG_NETFILTER_INGRESS=y"
     "CONFIG_NF_TABLES=y"
     "CONFIG_NF_TABLES_INET=y"
@@ -44,6 +71,8 @@ REQUIRED_KCONFIGS=(
     "CONFIG_NFT_CT=y"
     "CONFIG_NFT_TPROXY=y"
     "CONFIG_NF_CONNTRACK_MARK=y"
+    "CONFIG_NF_CT_NETLINK=y"
+    "CONFIG_INET_TCP_DIAG=y"
     "CONFIG_TCP_CONG_BBR=y"
     "CONFIG_DEFAULT_BBR=y"
     "CONFIG_IP_MULTIPLE_TABLES=y"
@@ -54,6 +83,10 @@ REQUIRED_KCONFIGS=(
     "CONFIG_ZRAM=y"
 )
 MISSING_COUNT=0
+if grep -qxF 'CONFIG_FW_LOADER_USER_HELPER_FALLBACK=y' .config; then
+    echo "ERROR: Forced userspace firmware fallback is still enabled." >&2
+    exit 1
+fi
 for opt in "${REQUIRED_KCONFIGS[@]}"; do
     if ! grep -qxF "${opt}" .config; then
         echo "ERROR: Required kernel config missing after olddefconfig: ${opt}" >&2
@@ -75,6 +108,7 @@ make -j"$(nproc)" \
     ARCH=arm64 \
     CROSS_COMPILE=aarch64-linux-gnu- \
     Image modules rockchip/rk3528-radxa-e20c.dtb
+verify_dtb "${dts}/rk3528-radxa-e20c.dtb"
 
 echo "==> [4/4] Staging kernel artifacts and modules..."
 rm -rf "${ARTIFACTS_DIR}/modules"

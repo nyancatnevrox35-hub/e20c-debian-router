@@ -17,7 +17,7 @@ PARENT_DEV="/dev/${PARENT_NAME}"
 echo "Expanding ${ROOT_DEV} (disk ${PARENT_DEV}, partition ${PART_NUM})..."
 
 # growpart returns 1 when the partition is already at maximum size
-growpart "${PARENT_DEV}" "${PART_NUM}" || true
+growpart "${PARENT_DEV}" "${PART_NUM}" || { rc=$?; [[ "$rc" == 1 ]] || exit "$rc"; }
 resize2fs "${ROOT_DEV}"
 
 touch /etc/firstboot-resized

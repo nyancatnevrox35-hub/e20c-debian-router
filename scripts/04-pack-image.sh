@@ -47,15 +47,14 @@ BOOT_MNT="${BUILD_DIR}/mnt-boot"
 ROOT_MNT="${BUILD_DIR}/mnt-root"
 
 cleanup() {
-    set +e
     sudo umount -lf "${BOOT_MNT}" 2>/dev/null || true
     sudo umount -lf "${ROOT_MNT}" 2>/dev/null || true
     sudo losetup -d "${LOOP_DEV}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
-# Disable metadata_csum on /boot for broad U-Boot ext4 compatibility
-sudo mkfs.ext4 -F -L boot -O ^metadata_csum "${LOOP_DEV}p1"
+# Keep /boot readable by older U-Boot ext4 implementations.
+sudo mkfs.ext4 -F -L boot -O ^metadata_csum,^orphan_file "${LOOP_DEV}p1"
 sudo mkfs.ext4 -F -L rootfs "${LOOP_DEV}p2"
 
 mkdir -p "${BOOT_MNT}" "${ROOT_MNT}"
@@ -69,7 +68,11 @@ sudo cp -v "${ARTIFACTS_DIR}/rk3528-radxa-e20c.dtb" "${BOOT_MNT}/dtbs/rockchip/r
 sudo cp -v "${ARTIFACTS_DIR}/kernel.config" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 
 cat <<EOF | sudo tee "${BOOT_MNT}/extlinux/extlinux.conf" >/dev/null
-label Debian ARM64 (${DEBIAN_RELEASE}) - Linux ${KERNEL_RELEASE}
+default debian
+timeout 10
+
+label debian
+    menu label Debian ARM64 (${DEBIAN_RELEASE}) - Linux ${KERNEL_RELEASE}
     kernel /Image
     fdt /dtbs/rockchip/rk3528-radxa-e20c.dtb
     append coherent_pool=2M console=tty1 console=ttyS0,1500000 earlycon=uart8250,mmio32,0xff9f0000 root=PARTUUID=5452574f-02 rw rootwait
@@ -86,7 +89,9 @@ for f in \
     "${BOOT_MNT}/config-${KERNEL_RELEASE}" \
     "${ROOT_MNT}/etc/nftables.conf" \
     "${ROOT_MNT}/etc/systemd/system/nftables.service" \
-    "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/nftables.service" \
+    "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" \
+    "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/router-offload.service" \
+    "${ROOT_MNT}/etc/nftables-offload.conf" \
     "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/zram-swap.service" \
     "${ROOT_MNT}/etc/systemd/system/multi-user.target.wants/firstboot-resize.service" \
     "${ROOT_MNT}/usr/local/sbin/wait-router-nics.sh" \
@@ -97,10 +102,18 @@ for f in \
         exit 1
     fi
 done
-if [[ -e "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" || -L "${ROOT_MNT}/etc/systemd/system/sysinit.target.wants/nftables.service" ]]; then
-    echo "ERROR: Stale sysinit.target.wants/nftables.service symlink still present!" >&2
-    exit 1
-fi
+# Debian 12 and 13 resolve /lib through the image's merged /usr layout.
+sudo chroot "${ROOT_MNT}" /usr/bin/test -s /lib/firmware/rtl_nic/rtl8168h-2.fw
+sudo systemctl --root="${ROOT_MNT}" is-enabled --quiet systemd-timesyncd.service
+for path in / /etc /etc/systemd/system /etc/nftables.conf /usr/lib/modules /root /root/.ssh /root/.ssh/authorized_keys; do
+    if [[ "$(sudo stat -c '%u:%g' "${ROOT_MNT}$path")" != 0:0 ]]; then
+        echo "Wrong owner in image: $path" >&2
+        exit 1
+    fi
+done
+[[ "$(sudo stat -c '%a' "${ROOT_MNT}/root/.ssh")" == 700 ]]
+[[ "$(sudo stat -c '%a' "${ROOT_MNT}/root/.ssh/authorized_keys")" == 600 ]]
+bash "${ROOT_DIR}/scripts/root-public-key.sh" | sudo cmp - "${ROOT_MNT}/root/.ssh/authorized_keys"
 grep -qxF "CONFIG_NF_FLOW_TABLE=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 grep -qxF "CONFIG_NFT_FLOW_OFFLOAD=y" "${BOOT_MNT}/config-${KERNEL_RELEASE}"
 sync
