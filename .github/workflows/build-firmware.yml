@@ -100,8 +100,10 @@ jobs:
           path: build/artifacts
           key: e20c-bsp-${{ env.UBOOT_VERSION }}-${{ env.KERNEL_BRANCH }}-${{ hashFiles('config/**', 'scripts/01-build-uboot.sh', 'scripts/02-build-kernel.sh') }}
 
-      - name: Ensure scripts are executable
-        run: chmod +x scripts/*.sh
+      - name: Ensure scripts are executable and syntax-checked
+        run: |
+          chmod +x scripts/*.sh
+          bash -n scripts/*.sh
 
       - name: Build Mainline U-Boot (RK3528 / Radxa E20C)
         run: ./scripts/01-build-uboot.sh

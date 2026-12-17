@@ -42,7 +42,6 @@ PACKAGES=(
     nftables
     dnsmasq
     ppp
-    pppoeconf
     wireguard-tools
     iptables
 )
@@ -65,6 +64,8 @@ echo "==> [2/4] Installing kernel modules and rootfs overlay..."
 sudo cp -a "${ARTIFACTS_DIR}/modules/lib/modules" "${ROOTFS_DIR}/lib/"
 sudo cp -a "${ROOT_DIR}/rootfs-overlay/." "${ROOTFS_DIR}/"
 sudo install -m 0755 "${ROOT_DIR}/scripts/firstboot-resize.sh" "${ROOTFS_DIR}/usr/local/sbin/firstboot-resize.sh"
+sudo install -m 0755 "${ROOT_DIR}/scripts/wait-router-nics.sh" "${ROOTFS_DIR}/usr/local/sbin/wait-router-nics.sh"
+sudo install -m 0755 "${ROOT_DIR}/scripts/setup-pppoe.sh" "${ROOTFS_DIR}/usr/local/sbin/setup-pppoe"
 
 echo "==> [3/4] Configuring hostname, apt sources, SSH, fstab, and services..."
 echo "${HOSTNAME_VAL}" | sudo tee "${ROOTFS_DIR}/etc/hostname" >/dev/null
@@ -110,6 +111,7 @@ sudo chroot "${ROOTFS_DIR}" /bin/bash -euo pipefail -c "
 
     systemctl enable systemd-networkd.service
     systemctl enable ssh.service
+    rm -f /etc/systemd/system/sysinit.target.wants/nftables.service
     systemctl enable nftables.service
     systemctl enable dnsmasq.service
     systemctl enable zram-swap.service

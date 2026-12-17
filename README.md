@@ -50,8 +50,12 @@ git push -u origin main
    ```
 
 ### 4. 配置 PPPoE 宽带拨号（如光猫已改桥接）
-默认 `wan0` 使用 DHCP 自动获取 IP。如果需要 PPPoE 拨号，登录设备后运行：
+默认 `wan0` 使用 DHCP 自动获取 IP。如果需要 PPPoE 拨号，登录设备后直接运行内置脚本（纯 `systemd` + `pppd`，无 `ifupdown` 冲突）：
 ```bash
-pppoeconf wan0
+setup-pppoe <宽带账号> <宽带密码>
 ```
-按提示输入宽带账号密码即可（防火墙与 NAT 规则已预先放行 `ppp0` 并开启 MSS 钳制）。
+如需切回 WAN 口 DHCP：
+```bash
+setup-pppoe --disable
+```
+（防火墙与 NAT 规则已预先放行 `ppp0`、DHCPv6 并开启 TCP MSS 钳制与 Flow Offload。）

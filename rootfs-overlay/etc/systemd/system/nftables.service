@@ -1,0 +1,16 @@
+[Unit]
+Description=nftables router firewall and NAT (waits for lan0 and wan0)
+Documentation=man:nft(8)
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/local/sbin/wait-router-nics.sh
+ExecStart=/usr/sbin/nft -f /etc/nftables.conf
+ExecReload=/usr/sbin/nft -f /etc/nftables.conf
+ExecStop=/usr/sbin/nft flush ruleset
+
+[Install]
+WantedBy=multi-user.target

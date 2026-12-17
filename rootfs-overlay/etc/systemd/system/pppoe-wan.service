@@ -1,0 +1,14 @@
+[Unit]
+Description=PPPoE WAN dial-up via pppd (wan-pppoe)
+After=systemd-networkd.service nftables.service
+Wants=systemd-networkd.service
+ConditionPathExists=/etc/ppp/peers/wan-pppoe
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/pppd call wan-pppoe nodetach
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
